@@ -16,10 +16,19 @@ export const deleteAllCards = (): void => {
 };
 
 export const deleteCardByName = (name: string): void => {
-    cy.contains('.card', name).within(() => {
-        cy.contains('Delete').click();
-    });
-    getElementById('popup-delete-button').click();
+    if (Cypress.env('preprod')) {
+        cy.contains('.card', name).contains('Delete').click();
+        cy.document().then((document) => {
+            getElementById('popup-delete-button').click();
+            cy.document({ timeout: 30000 }).should('not.equal', document);
+        });
+        cy.get('body.js-enabled');
+    } else {
+        cy.contains('.card', name).within(() => {
+            cy.contains('Delete').click();
+        });
+        getElementById('popup-delete-button').click();
+    }
     cy.contains('.card', name).should('not.exist');
 };
 

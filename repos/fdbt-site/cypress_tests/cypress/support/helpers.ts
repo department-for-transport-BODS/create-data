@@ -100,14 +100,20 @@ export const fareTypeToFareTypeIdMapper = (fareType: FareType): string => `radio
 
 export const startPageLinkClick = (): Cypress.Chainable<JQuery> => clickElementById('faretype-link');
 
-// Clicks the continue submit button and waits for the resulting navigation to
-// commit (the URL changes) before returning. Consecutive continues (e.g. the two
-// in defineUserTypeAndTimeRestrictions) would otherwise race: the second fires
-// while the first's redirect is still in flight and re-submits the previous page.
-export const continueButtonClick = (): void => {
+// On preprod the URL can change before the new document replaces the old page.
+export const continueButtonClick = (allowSameUrl = false): void => {
     cy.url().then((before) => {
-        clickElementById('continue-button');
-        cy.url({ timeout: 30000 }).should('not.equal', before);
+        if (Cypress.env('preprod')) {
+            cy.document().then((document) => {
+                clickElementById('continue-button');
+                cy.document({ timeout: 30000 }).should('not.equal', document);
+            });
+        } else {
+            clickElementById('continue-button');
+        }
+        if (!allowSameUrl) {
+            cy.url({ timeout: 30000 }).should('not.equal', before);
+        }
     });
 };
 
@@ -581,7 +587,9 @@ export const getAllButFirstCheckbox = (): void => {
         });
     });
     cy.get('@input').then((input) => {
-        const newInputWithoutFirstItem = JSON.stringify(input).split(',').slice(1);
+        const newInputWithoutFirstItem = Cypress.env('preprod')
+            ? input.slice(input.length > 1 ? 1 : 0)
+            : JSON.stringify(input).split(',').slice(1);
         cy.wrap(newInputWithoutFirstItem).as('input');
     });
 };
@@ -948,7 +956,10 @@ export const retryRouteChoiceOnReturnProductError = (): void => {
         if ($main.text().includes('this service only operates in one direction')) {
             cy.log('Service only operates in one direction, continuing as a circular service');
             if (Cypress.env('preprod')) {
-                clickElementById('continue-button');
+                cy.document().then((document) => {
+                    clickElementById('continue-button');
+                    cy.document({ timeout: 30000 }).should('not.equal', document);
+                });
             } else {
                 continueButtonClick();
             }

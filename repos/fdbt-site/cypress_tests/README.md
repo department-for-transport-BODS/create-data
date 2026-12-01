@@ -100,10 +100,11 @@ Everything below is guarded by `Cypress.env('preprod')`, so local runs are unaff
 -   Test data created by the setup is prefixed with `Preprod Cypress` to keep it separate from other data on the environment.
 -   Fare zone uploads use `fareZone.preprod.csv` and `fareZoneEdited.preprod.csv`, which contain ATCO codes that exist in preprod.
 -   The scheme specs run their own setup, including operator details, rather than the normal operator setup.
+-   Journey helpers wait for the fare confirmation and matching forms to render before interacting, and match inbound fare stages in reverse order.
+-   Global settings lifecycle tests delete only their uniquely named test settings. The My Fares deletion test creates and deletes its own uniquely named multi-operator product.
 
 ### Tests that do not run on preprod
 
 -   Flat fare priced by distance - the option is only rendered when the deployed app has `STAGE=dev`.
--   The four global settings lifecycle specs - they delete all passenger types, purchase methods, time restrictions and operator groups, which preprod rejects while products depend on them.
 
 BROWSER=chrome npm run runCypress:preprod

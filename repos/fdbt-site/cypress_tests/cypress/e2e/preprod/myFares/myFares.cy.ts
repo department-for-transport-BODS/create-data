@@ -7,9 +7,13 @@ import {
     getElementByClass,
     getElementById,
     getHomePage,
+    isFinished,
     openAccountSettings,
 } from '../../../support/helpers';
 import {
+    completeMultiOpGeoZonePages,
+    completeSalesPages,
+    defineUserTypeAndTimeRestrictions,
     deleteMultiOperatorProduct,
     editCarnetExpiry,
     editEndDateOtherProductsPage,
@@ -34,6 +38,7 @@ import {
     editTimeRestriction,
     editTimeRestrictionMultiOperatorProductsPage,
     editTimeRestrictionPointToPointPage,
+    selectFareType,
 } from '../../../support/steps';
 
 describe('The my fares point to point products pages', () => {
@@ -253,9 +258,15 @@ describe('my fares multi-operator products (internal) pages', () => {
         editOperatorGroupMultiOperatorProductsPage();
     });
     it('allows the user to delete the multi-operator product', () => {
+        const productNamePrefix = `Preprod Cypress Delete ${Date.now()} `;
+        selectFareType('multiOperator', false);
+        defineUserTypeAndTimeRestrictions();
+        completeMultiOpGeoZonePages(false, 1, productNamePrefix);
+        completeSalesPages(1, productNamePrefix);
+        isFinished();
         getHomePage();
         openAccountSettings();
         clickElementByText('Multi-operator products (internal)');
-        deleteMultiOperatorProduct();
+        deleteMultiOperatorProduct(`${productNamePrefix}1`);
     });
 });

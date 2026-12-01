@@ -37,6 +37,9 @@ export const defineUserTypeAndTimeRestrictions = (isEditing?: boolean): void => 
     randomlyDetermineUserType();
     randomlyDecideTimeRestrictions(isEditing);
 
+    if (Cypress.env('preprod')) {
+        cy.get('form[action^="/api/fareConfirmation?"]').should('be.visible');
+    }
     continueButtonClick();
 };
 
@@ -137,7 +140,7 @@ export const completeFlatFareCarnet = (): void => {
 
 export const completeServicePage = (): void => {
     selectRandomOptionFromDropDown('service');
-    continueButtonClick();
+    continueButtonClick(Boolean(Cypress.env('preprod')));
 
     // CFD-638 We see an issue here when a bus route is chosen that cannot be used for a return fare.
     //   The difficulty is in the feedback being returned after clicking the continue button, as we may go to a new page
@@ -171,6 +174,9 @@ const completeFareTrianglePages = (csvUpload: boolean, isIndividualTest: boolean
         clickElementById('pence');
         uploadFile('csv-upload', 'fareTriangle.csv');
         submitButtonClick();
+        if (Cypress.env('preprod') && !isIndividualTest) {
+            cy.location('pathname').should('match', /^\/(outboundMatching|matching)$/);
+        }
     } else {
         clickElementById('less-than-20-fare-stages');
         continueButtonClick();
@@ -197,33 +203,54 @@ const completeMatchingPage = (): void => {
             return;
         }
         if (Cypress.env('preprod')) {
-            cy.get('select[id^="option-"]')
-                .first()
-                .find('option:not([disabled])')
-                .then(($options) => {
-                    const fareStages = [...$options]
-                        .map((option) => (option as HTMLOptionElement).value)
-                        .filter((value) => value !== 'notApplicable');
-
-                    cy.get('select[id^="option-"]').should('have.length.at.least', fareStages.length);
-                    fareStages.forEach((fareStage, index) => {
-                        cy.get('select[id^="option-"]').eq(index).select(fareStage);
-                    });
+            const pathname = new URL(url).pathname;
+            cy.get(`form[action^="/api${pathname}"]`).should('be.visible');
+            cy.get('body.js-enabled');
+            cy.get<HTMLSelectElement>('select[id^="option-"]').then(($selects) => {
+                const fareStages = [...$selects[0].options]
+                    .filter((option) => !option.disabled && option.value && option.value !== 'notApplicable')
+                    .map((option) => option.value);
+                const isOutbound = url.includes('/outboundMatching');
+                const isInbound = url.includes('/inboundMatching');
+                if (!isOutbound && !isInbound) {
+                    expect($selects.length, 'stops available for all fare stages').to.be.at.least(fareStages.length);
+                }
+                expect(fareStages.length, 'available fare stages').to.be.greaterThan(0);
+                // Inbound stages run in reverse order, so short directions together cover the triangle.
+                const stagesInDirection = isInbound ? [...fareStages].reverse() : fareStages;
+                stagesInDirection.slice(0, $selects.length).forEach((fareStage, index) => {
+                    cy.get('select[id^="option-"]').eq(index).select(fareStage);
                 });
-            clickElementById('top-auto-populate-fares-stages-button');
-            cy.get('select[id^="option-"]').should(($selects) => {
-                expect([...$selects].every((select) => !!(select as HTMLSelectElement).value)).to.equal(true);
+                clickElementById('top-auto-populate-fares-stages-button');
+                cy.get<HTMLSelectElement>('select[id^="option-"]').should(($matchedSelects) => {
+                    expect(
+                        [...$matchedSelects].every((select) => !!select.value),
+                        'all stops assigned',
+                    ).to.equal(true);
+                });
+                cy.intercept('POST', `/api${pathname}*`).as('matchingSubmission');
+                submitButtonClick();
+                cy.wrap(null);
+                cy.wait('@matchingSubmission');
+                if ((isOutbound || isInbound) && $selects.length < fareStages.length) {
+                    cy.get('body.js-enabled');
+                    cy.get('#bypass').should('be.visible').check();
+                    submitButtonClick();
+                    cy.wrap(null);
+                    cy.wait('@matchingSubmission');
+                }
+                cy.location('pathname').should('not.equal', pathname);
             });
-        } else {
-            for (let i = 0; i < 4; i += 1) {
-                cy.get(`[id=option-${i}]`)
-                    .find('option')
-                    .then(($options) => {
-                        $options.get(i + 1).setAttribute('selected', 'selected');
-                    })
-                    .parent()
-                    .trigger('change');
-            }
+            return;
+        }
+        for (let i = 0; i < 4; i += 1) {
+            cy.get(`[id=option-${i}]`)
+                .find('option')
+                .then(($options) => {
+                    $options.get(i + 1).setAttribute('selected', 'selected');
+                })
+                .parent()
+                .trigger('change');
         }
         submitButtonClick();
     });
@@ -347,6 +374,11 @@ export const completeHybridPages = (
     continueButtonClick();
     uploadFile('csv-upload', 'fareZone.csv');
     submitButtonClick();
+    if (Cypress.env('preprod')) {
+        cy.location('pathname').should('eq', '/serviceList');
+        cy.get('form[action^="/api/serviceList"]').should('be.visible');
+        cy.get('body.js-enabled');
+    }
     randomlyChooseAndSelectServices();
     continueButtonClick();
     completeMultipleProducts(numberOfProducts, multiProductNamePrefix, isCarnet);
@@ -437,13 +469,18 @@ export const editServicesOtherProductsPage = (): void => {
             randomlyChooseAndSelectServices();
             cy.get('@input').then((input) => {
                 continueButtonClick();
-                getElementById('selected-services').should(
-                    'have.text',
-                    JSON.stringify(input)
-                        .split(',')
-                        .join(', ')
-                        .replace(/"|\[|\]/g, ''),
-                );
+                if (Cypress.env('preprod')) {
+                    expect(input).to.be.an('array');
+                    getElementById('selected-services').should('have.text', input.join(', '));
+                } else {
+                    getElementById('selected-services').should(
+                        'have.text',
+                        JSON.stringify(input)
+                            .split(',')
+                            .join(', ')
+                            .replace(/"|\[|\]/g, ''),
+                    );
+                }
             });
         });
 
@@ -506,13 +543,24 @@ export const editCarnetExpiry = (): void => {
     clickElementByText('Back');
 };
 
+const selectPointToPointProduct = (): void => {
+    if (Cypress.env('preprod')) {
+        getElementById('service-name').should('not.be.empty');
+        getElementById('service-status').should('not.be.empty');
+        cy.get('a[href^="/products/productDetails?productId="]').first().click();
+        cy.location('pathname').should('eq', '/products/productDetails');
+    } else {
+        getElementByClass('govuk-table__body').find('a').eq(0).click();
+        getElementById('service-name').should('not.be.empty');
+        getElementById('service-status').should('not.be.empty');
+    }
+};
+
 export const editProductNamePointToPointPage = (): void => {
     getServiceLinkToClick();
     cy.get('@serviceToClick').then((serviceToClick) => {
         clickElementById(stringify(serviceToClick));
-        getElementByClass('govuk-table__body').find('a').eq(0).click();
-        getElementById('service-name').should('not.be.empty');
-        getElementById('service-status').should('not.be.empty');
+        selectPointToPointProduct();
         editProductName();
     });
 };
@@ -538,9 +586,7 @@ export const editPassengerTypePointToPointPage = (): void => {
     getServiceLinkToClick();
     cy.get('@serviceToClick').then((serviceToClick) => {
         clickElementById(stringify(serviceToClick));
-        getElementByClass('govuk-table__body').find('a').eq(0).click();
-        getElementById('service-name').should('not.be.empty');
-        getElementById('service-status').should('not.be.empty');
+        selectPointToPointProduct();
         editPassengerType();
     });
 };
@@ -557,9 +603,7 @@ export const editStartDatePointToPointPage = (): void => {
     getServiceLinkToClick();
     cy.get('@serviceToClick').then((serviceToClick) => {
         clickElementById(stringify(serviceToClick));
-        getElementByClass('govuk-table__body').find('a').eq(0).click();
-        getElementById('service-name').should('not.be.empty');
-        getElementById('service-status').should('not.be.empty');
+        selectPointToPointProduct();
         editStartDate();
     });
 };
@@ -584,9 +628,7 @@ export const editEndDatePointToPointPage = (): void => {
     getServiceLinkToClick();
     cy.get('@serviceToClick').then((serviceToClick) => {
         clickElementById(stringify(serviceToClick));
-        getElementByClass('govuk-table__body').find('a').eq(0).click();
-        getElementById('service-name').should('not.be.empty');
-        getElementById('service-status').should('not.be.empty');
+        selectPointToPointProduct();
         editEndDate();
     });
 };
@@ -626,9 +668,7 @@ export const editTimeRestrictionPointToPointPage = (): void => {
     getServiceLinkToClick();
     cy.get('@serviceToClick').then((serviceToClick) => {
         clickElementById(stringify(serviceToClick));
-        getElementByClass('govuk-table__body').find('a').eq(0).click();
-        getElementById('service-name').should('not.be.empty');
-        getElementById('service-status').should('not.be.empty');
+        selectPointToPointProduct();
         editTimeRestriction();
     });
 };
@@ -668,9 +708,7 @@ export const editPurchaseMethodPointToPointPage = (): void => {
     getServiceLinkToClick();
     cy.get('@serviceToClick').then((serviceToClick) => {
         clickElementById(stringify(serviceToClick));
-        getElementByClass('govuk-table__body').find('a').eq(0).click();
-        getElementById('service-name').should('not.be.empty');
-        getElementById('service-status').should('not.be.empty');
+        selectPointToPointProduct();
         editPurchaseMethod();
     });
 };
@@ -679,9 +717,7 @@ export const editFareTrianglePointToPointPage = (): void => {
     getServiceLinkToClick();
     cy.get('@serviceToClick').then((serviceToClick) => {
         clickElementById(stringify(serviceToClick));
-        getElementByClass('govuk-table__body').find('a').eq(0).click();
-        getElementById('service-name').should('not.be.empty');
-        getElementById('service-status').should('not.be.empty');
+        selectPointToPointProduct();
         clickElementById('fare-triangle-link');
         completeFareTrianglePages(true, true);
     });
@@ -743,7 +779,25 @@ export const editExemptedServices = (): void => {
     clickElementByText('Back');
 };
 
-export const deleteMultiOperatorProduct = (): void => {
+export const deleteMultiOperatorProduct = (productName?: string): void => {
+    if (Cypress.env('preprod')) {
+        if (!productName) {
+            throw new Error('A test product name is required when deleting a preprod multi-operator product.');
+        }
+        cy.contains('a[href^="/products/productDetails?productId="]', productName)
+            .should('have.text', productName)
+            .closest('tr')
+            .find('button[id^="delete-"]')
+            .click();
+        cy.document().then((document) => {
+            getElementById('popup-delete-button').click();
+            cy.document({ timeout: 30000 }).should('not.equal', document);
+        });
+        cy.get('table[data-card-count]').should('be.visible');
+        cy.contains('a[href^="/products/productDetails?productId="]', productName).should('not.exist');
+        return;
+    }
+
     let numberOfProducts = 0;
     cy.get(`[data-card-count]`).then((element) => {
         numberOfProducts = Number(element.attr('data-card-count'));

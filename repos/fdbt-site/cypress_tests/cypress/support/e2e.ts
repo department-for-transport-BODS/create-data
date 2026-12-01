@@ -85,6 +85,9 @@ const addTestOperatorDetails = (): void => {
 
 const addTestOperatorGroups = (): void => {
     reloadOnServiceError();
+    if (Cypress.env('preprod')) {
+        cy.contains('h1', 'Operator Groups').should('be.visible');
+    }
     cy.get(`[data-card-count]`).then((element) => {
         const numberofOperatorGroups = Number(element.attr('data-card-count'));
         cy.log(`There are ${numberofOperatorGroups} operator groups`);
@@ -110,6 +113,9 @@ const addTestFareDayEnd = (): void => {
 };
 
 const addTestPassengerTypes = (): void => {
+    if (Cypress.env('preprod')) {
+        cy.contains('h1', 'Passenger types').should('be.visible');
+    }
     cy.get(`[data-card-count]`).then((element) => {
         const numberOfPassengers = Number(element.attr('data-card-count'));
         cy.log(`There are ${numberOfPassengers} individuals/groups`);
@@ -212,6 +218,9 @@ const addTestPurchaseMethods = (): void => {
 };
 
 export const addTestTimeRestrictions = (): void => {
+    if (Cypress.env('preprod')) {
+        cy.contains('h1', 'Time restrictions').should('be.visible');
+    }
     cy.get(`[data-card-count]`).then((element) => {
         const numberOfTimeRestrictions = Number(element.attr('data-card-count'));
         cy.log(`There are ${numberOfTimeRestrictions} time restrictions`);
