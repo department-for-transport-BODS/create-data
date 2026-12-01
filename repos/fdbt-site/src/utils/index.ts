@@ -14,6 +14,7 @@ import {
     COOKIE_PREFERENCES_COOKIE,
     CSRF_COOKIE,
     EXPRESS_SESSION_COOKIE,
+    ADMIN_GROUP_NAME,
     purchaseMethodsValuesMap,
 } from '../constants';
 import { OPERATOR_ATTRIBUTE } from '../constants/attributes';
@@ -182,6 +183,9 @@ export const getAttributeFromIdToken = <T extends keyof CognitoIdToken>(
 
 export const getNocFromIdToken = (ctx: NextPageContext): string | null => getAttributeFromIdToken(ctx, 'custom:noc');
 
+export const isAdmin = (ctx: NextPageContext): boolean =>
+    (getAttributeFromIdToken(ctx, 'cognito:groups') ?? []).includes(ADMIN_GROUP_NAME);
+
 export const getAndValidateNoc = (ctx: NextPageContextWithSession): string => {
     const idTokenNoc = getNocFromIdToken(ctx);
     const operatorAttribute = getSessionAttribute(ctx.req, OPERATOR_ATTRIBUTE);
@@ -264,12 +268,6 @@ export const convertDateFormat = (date: string): string => {
 };
 
 export const isReturnTicket = (ticket: Ticket | TicketWithIds): ticket is ReturnTicket => ticket.type === 'return';
-
-export const objectKeyMatchesExportNameExactly = (objectKey: string, exportName: string): boolean => {
-    const parts = objectKey.split('/');
-    const exportNamePart = parts[2];
-    return exportNamePart === exportName;
-};
 
 export const fareTypeIsAllowedToAddACap = (fareType: string): boolean => {
     return !!fareType && ['single', 'return', 'flatFare'].includes(fareType);
