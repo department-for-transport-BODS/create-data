@@ -1,23 +1,30 @@
 import { clearAndTypeById, clickElementById, clickElementByText, continueButtonClick } from './helpers';
 
-const addExtraOperator = (): void => {
-    clearAndTypeById('search-input', 'Pil');
-    clickElementById('search-button');
-    clickElementByText('Pilkingtonbus - NWBT');
+const addOperator = (search: string, name: string): void => {
+    clearAndTypeById('search-input', search);
+    if (Cypress.env('preprod')) {
+        cy.document().then((document) => {
+            clickElementById('search-button');
+            cy.document({ timeout: 30000 }).should('not.equal', document);
+        });
+        cy.get('body.js-enabled');
+        cy.contains('label', name).should('be.visible').click();
+        cy.wrap(null);
+        cy.get('.selectedOperators').contains('td', name).should('be.visible');
+    } else {
+        clickElementById('search-button');
+        clickElementByText(name);
+    }
 };
 
 export const addSingleMultiOperatorGroup = (name: string, addExtra: boolean, addMulti: boolean): void => {
     clickElementByText('Add an operator group');
     if (addMulti) {
-        clearAndTypeById('search-input', 'bus');
-        clickElementById('search-button');
-        clickElementByText('Preston Bus - PBLT');
-        clearAndTypeById('search-input', 'bus');
-        clickElementById('search-button');
-        clickElementByText('The Blackburn Bus Company - LNUD');
+        addOperator('bus', 'Preston Bus - PBLT');
+        addOperator('bus', 'The Blackburn Bus Company - LNUD');
     }
     if (addExtra || !addMulti) {
-        addExtraOperator();
+        addOperator('Pil', 'Pilkingtonbus - NWBT');
     }
     clearAndTypeById('operator-group-name', name);
     continueButtonClick();
@@ -43,9 +50,7 @@ export const createEditMultiOperatorGroups = (namePrefix = 'MultiOperator Group'
     cy.contains('.card', multiOperatorGroup1).should('contain.text', multiOperatorGroup1);
     checkCardBody(cy.contains('.card', multiOperatorGroup1), valuesToCompareFirst);
     cy.contains('.card', multiOperatorGroup1).contains('Edit').click();
-    clearAndTypeById('search-input', 'Pil');
-    clickElementById('search-button');
-    clickElementByText('Pilkingtonbus - NWBT');
+    addOperator('Pil', 'Pilkingtonbus - NWBT');
     continueButtonClick();
     valuesToCompareFirst.push('Pilkingtonbus - NWBT');
     checkCardBody(cy.contains('.card', multiOperatorGroup1), valuesToCompareFirst);
