@@ -11,6 +11,7 @@ import { getAllExports } from '../api/getExportProgress';
 import { GetServerSidePropsResult } from 'next';
 import { MultiOperatorProductExternal } from './multiOperatorProductsExternal';
 import ErrorSummary from '../../components/ErrorSummary';
+import { exportInProgress, fetchExportProgress } from '../../utils/useExportProgress';
 
 const title = 'Select Multi-Operator Exports';
 const description = 'Export selected multi-operator products into NeTEx.';
@@ -24,8 +25,37 @@ const SelectMultiOperatorExports = ({ productsToDisplay, csrf }: SelectMultiOper
     const [productsSelected, setProductsSelected] = useState<number[]>([]);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [errors, setErrors] = useState<ErrorInfo[]>([]);
-    const handleSubmit = () => {
+    const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        if (isSubmitting) {
+            return;
+        }
         setIsSubmitting(true);
+        setErrors([]);
+        try {
+            const progress = await fetchExportProgress();
+            if (exportInProgress(progress.exports)) {
+                setErrors([
+                    {
+                        id: 'export-selected-products',
+                        errorMessage:
+                            'A new export cannot be started until the current export has finished. Please wait and try again later.',
+                    },
+                ]);
+                setIsSubmitting(false);
+                return;
+            }
+            form.submit();
+        } catch {
+            setErrors([
+                {
+                    id: 'export-selected-products',
+                    errorMessage: 'There was a problem checking export progress. Please try again.',
+                },
+            ]);
+            setIsSubmitting(false);
+        }
     };
 
     const updateSelectedProducts = (e: React.ChangeEvent<HTMLInputElement>, productId: number) => {

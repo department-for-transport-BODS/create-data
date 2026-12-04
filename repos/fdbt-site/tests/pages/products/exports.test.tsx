@@ -5,6 +5,9 @@ import Exports from '../../../src/pages/products/exports';
 jest.mock('next/router', () => ({
     useRouter: () => ({ pathname: '/products/exports' }),
 }));
+jest.mock('../../../src/utils/useExportProgress', () => ({
+    useExportProgress: () => ({}),
+}));
 
 const renderToFragment = (component: ReactElement) => render(component).asFragment();
 

@@ -81,7 +81,7 @@ describe('fareType', () => {
         });
 
         expect(res.writeHead).toHaveBeenCalledWith(302, {
-            Location: '/products/exports?exportStarted=true',
+            Location: expect.stringMatching(/^\/products\/exports\?exportStarted=testNoc_/),
         });
     });
 
@@ -101,7 +101,7 @@ describe('fareType', () => {
         });
 
         expect(res.writeHead).toHaveBeenCalledWith(302, {
-            Location: '/products/exports?exportStarted=true',
+            Location: expect.stringMatching(/^\/products\/exports\?exportStarted=testNoc_/),
         });
     });
 });

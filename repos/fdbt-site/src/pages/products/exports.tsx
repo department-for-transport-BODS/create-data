@@ -5,16 +5,15 @@ import { formatFailedFileNames, getAndValidateNoc, getCsrfToken } from '../../ut
 import CsrfForm from '../../components/CsrfForm';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import { getAllProductsByNoc as getAllProductsByNoc } from '../../data/auroradb';
-import useSWR from 'swr';
 import { Export } from '../api/getExportProgress';
 import InfoPopup from '../../components/InfoPopup';
 import ErrorSummary from '../../components/ErrorSummary';
 import InformationSummary from '../../components/InformationSummary';
 import DeleteConfirmationPopup from '../../components/DeleteConfirmationPopup';
+import { useExportProgress } from '../../utils/useExportProgress';
 
 const title = 'Exports';
 const description = 'Export your products into NeTEx.';
-const fetcher = (input: RequestInfo, init: RequestInit) => fetch(input, init).then((res) => res.json());
 
 interface GlobalSettingsProps {
     csrf: string;
@@ -122,6 +121,7 @@ const Exports = ({ csrf, operatorHasProducts }: GlobalSettingsProps): ReactEleme
         undefined,
     );
     const [exportErrorState, setExportErrorState] = useState<ErrorInfo | undefined>(undefined);
+    const [isSubmitting, setIsSubmitting] = useState(false);
 
     const deleteActionHandler = (exportName: string): void => {
         setDeletePopUpState({
@@ -129,10 +129,7 @@ const Exports = ({ csrf, operatorHasProducts }: GlobalSettingsProps): ReactEleme
         });
     };
 
-    const { data } = useSWR('/api/getExportProgress', fetcher, {
-        refreshInterval: 3000,
-        refreshWhenHidden: true,
-    });
+    const { data, error, startingExport, startTimedOut, markStarting, refreshBeforeExport } = useExportProgress();
 
     const exports: Export[] | undefined = data?.exports;
 
@@ -140,7 +137,45 @@ const Exports = ({ csrf, operatorHasProducts }: GlobalSettingsProps): ReactEleme
         ? exports.find((exportDetails) => !exportDetails.signedUrl && !exportDetails.exportFailed)
         : undefined;
 
-    const anExportIsInProgress = !!exportInProgress;
+    const anExportIsInProgress = !!exportInProgress || !!startingExport;
+
+    const submitExport = async (e: React.FormEvent<HTMLFormElement>): Promise<void> => {
+        e.preventDefault();
+        const action = e.currentTarget.action;
+        if (isSubmitting) {
+            return;
+        }
+        setIsSubmitting(true);
+        setExportErrorState(undefined);
+        let submitted = false;
+        try {
+            if (!(await refreshBeforeExport())) {
+                setExportErrorState({
+                    id: 'export-all-button',
+                    errorMessage:
+                        'A new export cannot be started until the current export has finished. Please wait and try again later.',
+                });
+                return;
+            }
+            submitted = true;
+            const response = await fetch(action, { method: 'POST' });
+            const name = response.headers.get('X-Export-Name');
+            if (!response.ok || response.redirected || !name) {
+                throw new Error('Unable to start export');
+            }
+            markStarting(decodeURIComponent(name));
+            setShowExportPopup(true);
+        } catch {
+            setExportErrorState({
+                id: 'export-all-button',
+                errorMessage: submitted
+                    ? 'The export may have started. Please refresh the page to check before trying again.'
+                    : 'There was a problem checking export progress. Please try again.',
+            });
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
 
     const exportButtonActionHandler = (
         e: React.MouseEvent<HTMLButtonElement, MouseEvent>,
@@ -155,9 +190,7 @@ const Exports = ({ csrf, operatorHasProducts }: GlobalSettingsProps): ReactEleme
                     'A new export cannot be started until the current export has finished. Please wait and try again later.',
             });
         } else {
-            if (buttonId === 'export-all-button') {
-                setShowExportPopup(true);
-            }
+            setExportErrorState(undefined);
         }
     };
 
@@ -177,21 +210,36 @@ const Exports = ({ csrf, operatorHasProducts }: GlobalSettingsProps): ReactEleme
                             />
                         </>
                     )}
+                    {(error || startTimedOut) && (
+                        <ErrorSummary
+                            errors={[
+                                {
+                                    id: 'export-all-button',
+                                    errorMessage: startTimedOut
+                                        ? 'The export has not appeared. Please refresh the page or contact support.'
+                                        : 'There was a problem checking export progress. Please refresh the page.',
+                                },
+                            ]}
+                        />
+                    )}
                     {anExportIsInProgress && <InformationSummary informationText={'Export in progress.'} />}
                     <div className="govuk-grid-column-full">
                         <div className="dft-flex dft-flex-justify-space-between">
                             <h1 className="govuk-heading-xl">Export your data</h1>{' '}
                             <div>
-                                <CsrfForm csrfToken={csrf} method={'post'} action={'/api/exports'}>
+                                <CsrfForm
+                                    csrfToken={csrf}
+                                    method={'post'}
+                                    action={'/api/exports'}
+                                    onSubmit={submitExport}
+                                >
                                     <button
                                         id="export-all-button"
                                         type="submit"
+                                        disabled={isSubmitting}
                                         className={`govuk-button${
                                             !operatorHasProducts ? ' govuk-visually-hidden' : ''
                                         }`}
-                                        onClick={(e) =>
-                                            exportButtonActionHandler(e, anExportIsInProgress, 'export-all-button')
-                                        }
                                     >
                                         Export all fares
                                     </button>

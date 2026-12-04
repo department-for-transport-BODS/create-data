@@ -30,5 +30,6 @@ export default async (req: NextApiRequestWithSession, res: NextApiResponse): Pro
 
     await triggerExport({ noc, paths: links, exportPrefix: exportName });
 
+    res.setHeader('X-Export-Name', encodeURIComponent(exportName));
     res.status(204).send('');
 };

@@ -47,6 +47,6 @@ export default async (req: NextApiRequestWithSession, res: NextApiResponse): Pro
 
     await triggerExport({ noc, paths: links, exportPrefix: exportName });
 
-    redirectTo(res, '/products/exports?exportStarted=true');
+    redirectTo(res, `/products/exports?exportStarted=${encodeURIComponent(exportName)}`);
     return;
 };
