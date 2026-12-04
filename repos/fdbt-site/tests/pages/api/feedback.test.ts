@@ -104,4 +104,10 @@ describe('redactEmailAddress', () => {
         const expected = '*****@*****.***';
         expect(redactEmailAddress(given)).toEqual(expected);
     });
+    it('redacts nested lists and addresses without an email', () => {
+        expect(redactEmailAddress([['user@example.com'], { name: 'Unknown' }])).toEqual([
+            '*****@example.com',
+            '*****@*****.***',
+        ]);
+    });
 });

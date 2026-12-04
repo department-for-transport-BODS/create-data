@@ -1,9 +1,9 @@
-import { SES } from 'aws-sdk';
+import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2';
 import nodemailer from 'nodemailer';
 import { Options } from 'nodemailer/lib/mailer';
 
-export const getSesClient = (): SES => {
-    return new SES({ region: 'eu-west-2' });
+export const getSesClient = (): SESv2Client => {
+    return new SESv2Client({ region: 'eu-west-2' });
 };
 
 const generateEmailTemplate = (serviceDomain: string): string => {
@@ -68,8 +68,12 @@ const generateEmailTemplate = (serviceDomain: string): string => {
 `;
 };
 
-export const sendEmails = async (client: SES, serviceDomain: string, emailAddresses: string[]): Promise<void> => {
-    const mailTransporter = nodemailer.createTransport({ SES: client });
+export const sendEmails = async (
+    client: SESv2Client,
+    serviceDomain: string,
+    emailAddresses: string[],
+): Promise<void> => {
+    const mailTransporter = nodemailer.createTransport({ SES: { sesClient: client, SendEmailCommand } });
 
     const mailOptions: Options[] = emailAddresses.map((emailAddress) => ({
         from: `"Create fares data service" <no-reply@${serviceDomain}>`,

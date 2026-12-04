@@ -1,5 +1,5 @@
 import { S3Event } from 'aws-lambda';
-import AWS from 'aws-sdk';
+import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2';
 import { promises as fs } from 'fs';
 import nodemailer from 'nodemailer';
 import Mail from 'nodemailer/lib/mailer';
@@ -24,10 +24,10 @@ export interface MatchingData {
 
 export const createMailTransporter = (): Mail => {
     return nodemailer.createTransport({
-        SES: new AWS.SES({
-            apiVersion: '2010-12-01',
-            region: 'eu-west-1',
-        }),
+        SES: {
+            sesClient: new SESv2Client({ region: 'eu-west-1' }),
+            SendEmailCommand,
+        },
     });
 };
 
@@ -81,26 +81,13 @@ export const setMailOptions = (
 };
 
 // redactEmailAddress replaces the user portion of an email address so it can be safely logged
-export const redactEmailAddress = (
-    toRedact: string | Mail.Address | (string | Mail.Address)[] | undefined,
-): string | string[] => {
-    const redact = (address: string): string => address.toString().replace(/.*@/, '*****@');
-    if (toRedact !== undefined) {
-        if (typeof toRedact === 'string') {
-            return redact(toRedact);
-        } else if (toRedact.hasOwnProperty('name') && toRedact.hasOwnProperty('address')) {
-            const email = toRedact as Mail.Address;
-            return redact(email.address);
-        } else if (typeof toRedact === 'object') {
-            const addresses = toRedact as Mail.Address[];
-            return addresses.map(email => {
-                if (email.hasOwnProperty('name') && email.hasOwnProperty('address')) {
-                    return redact(email.address);
-                } else {
-                    return redact((email as unknown) as string);
-                }
-            });
-        }
+export const redactEmailAddress = (toRedact: Mail.Options['to']): string | string[] => {
+    if (Array.isArray(toRedact)) {
+        return toRedact.flatMap(address => redactEmailAddress(address));
+    }
+    const address = typeof toRedact === 'string' ? toRedact : toRedact?.address;
+    if (typeof address === 'string' && address.includes('@')) {
+        return address.replace(/.*@/, '*****@');
     }
     return '*****@*****.***';
 };
