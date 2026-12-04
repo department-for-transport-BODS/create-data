@@ -1,4 +1,5 @@
 import { S3Event } from 'aws-lambda';
+import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2';
 import nodemailer from 'nodemailer';
 import Mail from 'nodemailer/lib/mailer';
 
@@ -12,6 +13,7 @@ jest.mock('aws-sdk');
 
 describe('netexEmailer SES emailer', () => {
     const mockMailTransporter = jest.fn();
+    const originalCreateMailTransporter = createMailTransporter;
 
     const mockFetchDataFromS3Spy = jest.spyOn(s3, 'fetchDataFromS3');
     const mockGetNetexFileFromS3 = jest.spyOn(s3, 'getFileFromS3');
@@ -38,6 +40,7 @@ describe('netexEmailer SES emailer', () => {
 
     afterEach(() => {
         mockMailTransporter.mockReset();
+        (createMailTransporter as {}) = originalCreateMailTransporter;
     });
 
     it('sending enabled, sends an email', async () => {
@@ -60,6 +63,34 @@ describe('netexEmailer SES emailer', () => {
         await netexEmailerHandler(event);
 
         expect(mockMailTransporter).toBeCalledTimes(0);
+    });
+});
+
+describe('SESv2 transport', () => {
+    it('sends a NeTEx attachment using SESv2', async () => {
+        const send = jest.spyOn(SESv2Client.prototype, 'send').mockImplementation(async () => ({
+            MessageId: 'message-id',
+            $metadata: {},
+        }));
+        try {
+            await createMailTransporter().sendMail({
+                from: 'sender@example.com',
+                to: 'recipient@example.com',
+                subject: 'NeTEx created',
+                text: 'Your file',
+                attachments: [{ filename: 'fare.xml', content: '<fare />' }],
+            });
+
+            expect(send).toHaveBeenCalledTimes(1);
+            const command = send.mock.calls[0][0];
+            expect(command).toBeInstanceOf(SendEmailCommand);
+            const { input } = command as SendEmailCommand;
+            expect(input.FromEmailAddress).toBe('sender@example.com');
+            expect(input.Destination?.ToAddresses).toEqual(['recipient@example.com']);
+            expect(Buffer.from(input.Content?.Raw?.Data || []).toString()).toContain('filename=fare.xml');
+        } finally {
+            send.mockRestore();
+        }
     });
 });
 
@@ -101,5 +132,11 @@ describe('redactEmailAddress', () => {
         const given: string = (1 as unknown) as string;
         const expected = '*****@*****.***';
         expect(redactEmailAddress(given)).toEqual(expected);
+    });
+    it('redacts nested lists and addresses without an email', () => {
+        expect(redactEmailAddress([['user@example.com'], { name: 'Unknown' }])).toEqual([
+            '*****@example.com',
+            '*****@*****.***',
+        ]);
     });
 });

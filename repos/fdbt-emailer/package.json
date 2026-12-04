@@ -19,7 +19,7 @@
     "devDependencies": {
         "@types/aws-lambda": "^8.10.83",
         "@types/node": "^24.0.0",
-        "@types/nodemailer": "^6.4.17",
+        "@types/nodemailer": "^8.0.2",
         "@typescript-eslint/eslint-plugin": "^4.31.2",
         "@typescript-eslint/parser": "^4.31.2",
         "@vitest/coverage-v8": "^4.1.11",
@@ -36,9 +36,10 @@
         "vitest": "^4.1.11"
     },
     "dependencies": {
+        "@aws-sdk/client-sesv2": "^3.1184.0",
         "aws-sdk": "^2.991.0",
         "mysql2": "^3.24.6",
-        "nodemailer": "^6.10.0",
+        "nodemailer": "^10.6.3",
         "source-map-support": "^0.5.20"
     },
     "allowScripts": {

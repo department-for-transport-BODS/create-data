@@ -1,7 +1,7 @@
 import nodemailer from 'nodemailer';
 import SESTransport from 'nodemailer/lib/ses-transport';
 import Mail from 'nodemailer/lib/mailer';
-import { SESClient, SendEmailCommand } from '@aws-sdk/client-ses';
+import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2';
 import { SERVICE_EMAIL_ADDRESS, STAGE } from '../../constants';
 import { Feedback } from '../../interfaces';
 
@@ -32,8 +32,7 @@ export const setFeedbackMailOptions = (
 };
 
 export const createMailTransporter = (): Mail => {
-    const sesClient = new SESClient({
-        apiVersion: '2010-12-01',
+    const sesClient = new SESv2Client({
         region: 'eu-west-1',
     });
 

@@ -63,25 +63,14 @@ export const requestIsEmpty = (req: NextApiRequestWithSession): boolean => {
 
 // redactEmailAddress replaces the user portion of an email address so it can be safely logged
 export const redactEmailAddress = (
-    toRedact: string | Mail.Address | (string | Mail.Address)[] | undefined,
+    toRedact: Mail.Options['to'],
 ): string | string[] => {
-    const redact = (address: string): string => address.toString().replace(/.*@/, '*****@');
-    if (toRedact !== undefined) {
-        if (typeof toRedact === 'string') {
-            return redact(toRedact);
-        } else if (typeof toRedact === 'object' && 'name' in toRedact && 'address' in toRedact) {
-            const email = toRedact as Mail.Address;
-            return redact(email.address);
-        } else if (typeof toRedact === 'object') {
-            const addresses = toRedact as Mail.Address[];
-            return addresses.map((email) => {
-                if (typeof email !== 'string' && 'name' in email && 'address' in email) {
-                    return redact(email.address);
-                } else {
-                    return redact(email as unknown as string);
-                }
-            });
-        }
+    if (Array.isArray(toRedact)) {
+        return toRedact.flatMap((address) => redactEmailAddress(address));
+    }
+    const address = typeof toRedact === 'string' ? toRedact : toRedact?.address;
+    if (typeof address === 'string' && address.includes('@')) {
+        return address.replace(/.*@/, '*****@');
     }
     return '*****@*****.***';
 };

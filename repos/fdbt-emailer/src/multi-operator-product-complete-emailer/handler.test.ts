@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as cognitoFunctions from '../data/cognito';
 import * as databaseFunctions from '../data/database';
 import * as emailFunctions from './email';
-import { SES } from 'aws-sdk';
+import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2';
 
 describe('fdbt-multi-operator-product-complete-emailer handler', () => {
     const mockEvent = {};
@@ -27,6 +27,32 @@ describe('fdbt-multi-operator-product-complete-emailer handler', () => {
         process.env.USER_POOL_ID = 'mock-user-pool-id';
     });
 
+    describe('product complete emails', () => {
+        it('sends each notification using SESv2', async () => {
+            const client = emailFunctions.getSesClient();
+            const send = vi
+                .spyOn(client, 'send')
+                .mockImplementation(async () => ({ MessageId: 'message-id', $metadata: {} }));
+
+            await emailFunctions.sendEmails(client, 'example.com', ['one@example.com', 'two@example.com']);
+
+            expect(send).toHaveBeenCalledTimes(2);
+            const inputs = send.mock.calls.map(([command]) => {
+                if (!(command instanceof SendEmailCommand)) {
+                    throw new Error('Expected an SESv2 SendEmailCommand');
+                }
+                return command.input;
+            });
+            expect(inputs.map((input) => input.Destination?.ToAddresses)).toEqual([
+                ['one@example.com'],
+                ['two@example.com'],
+            ]);
+            const message = Buffer.from(inputs[0].Content?.Raw?.Data || []).toString();
+            expect(message).toContain('One or more multi-operator products have been completed');
+            expect(message).toContain('https://example.com/products/multiOperatorProducts');
+        });
+    });
+
     it.each(['RDS_HOST', 'SERVICE_DOMAIN', 'USER_POOL_ID'])(
         'throws an error when the required env var %s is missing',
         async (input) => {
@@ -40,7 +66,6 @@ describe('fdbt-multi-operator-product-complete-emailer handler', () => {
 
     it('returns early if there are no complete products', async () => {
         getIncompleteMultiOperatorProductsMock.mockResolvedValueOnce([]);
-        getSesClientMock.mockReturnValue(undefined as unknown as SES);
         sendEmailsMock.mockResolvedValueOnce(undefined);
 
         await handler(mockEvent, mockContext, mockCallback);
@@ -161,7 +186,8 @@ describe('fdbt-multi-operator-product-complete-emailer handler', () => {
         } as unknown as CognitoIdentityServiceProvider);
 
         getIncompleteMultiOperatorProductsMock.mockResolvedValueOnce(mockProducts);
-        getSesClientMock.mockReturnValue(undefined as unknown as SES);
+        const sesClient = new SESv2Client({ region: 'eu-west-2' });
+        getSesClientMock.mockReturnValue(sesClient);
         sendEmailsMock.mockResolvedValueOnce(undefined);
 
         await handler(mockEvent, mockContext, mockCallback);
@@ -170,7 +196,7 @@ describe('fdbt-multi-operator-product-complete-emailer handler', () => {
         expect(getCognitoClientMock).toHaveBeenCalled();
         expect(getSesClientMock).toHaveBeenCalled();
 
-        expect(sendEmailsMock).toHaveBeenCalledWith(undefined, 'mock-service-domain', [
+        expect(sendEmailsMock).toHaveBeenCalledWith(sesClient, 'mock-service-domain', [
             'user3@example.com',
             'user4@example.com',
         ]);
