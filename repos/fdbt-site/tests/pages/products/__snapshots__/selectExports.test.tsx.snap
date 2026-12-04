@@ -65,6 +65,7 @@ exports[`selectExports renders appropriately when the user has no products 1`] =
               >
                 <button
                   class="govuk-button govuk-visually-hidden"
+                  id="export-selected-products"
                   type="submit"
                 >
                   Export selected products
@@ -385,6 +386,7 @@ exports[`selectExports renders fully when the user has products they can export 
               >
                 <button
                   class="govuk-button"
+                  id="export-selected-products"
                   type="submit"
                 >
                   Export selected products
@@ -998,6 +1000,7 @@ exports[`selectExports renders fully when the user has products they can export,
               >
                 <button
                   class="govuk-button"
+                  id="export-selected-products"
                   type="submit"
                 >
                   Export selected products

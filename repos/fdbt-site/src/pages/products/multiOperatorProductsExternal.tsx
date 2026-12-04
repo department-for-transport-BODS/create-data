@@ -10,13 +10,11 @@ import DeleteConfirmationPopup from '../../components/DeleteConfirmationPopup';
 import CsrfForm from '../../components/CsrfForm';
 import InformationSummary from '../../components/InformationSummary';
 import ErrorSummary from '../../components/ErrorSummary';
-import useSWR from 'swr';
 import { Export } from '../api/getExportProgress';
+import { useExportProgress } from '../../utils/useExportProgress';
 
 const title = 'Multi-operator products - Create Fares Data Service';
 const description = 'View and access your multi-operator products in one place.';
-
-const fetcher = (input: RequestInfo, init: RequestInit) => fetch(input, init).then((res) => res.json());
 
 export type MultiOperatorProductExternal = {
     id: number;
@@ -48,6 +46,8 @@ const MultiOperatorProducts = ({
         productId: number;
     }>();
     const [errors, setErrors] = useState<ErrorInfo[]>([]);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const { data, error, startingExport, startTimedOut, refreshBeforeExport } = useExportProgress();
 
     const deleteActionHandler = (productId: number, name: string): void => {
         setPopUpState({
@@ -73,17 +73,60 @@ const MultiOperatorProducts = ({
         }
     };
 
-    const { data } = useSWR('/api/getExportProgress', fetcher, { refreshInterval: 3000, refreshWhenHidden: true });
-
     const exports: Export[] | undefined = data?.exports;
 
     const isExportInProgress: boolean =
-        !!exports && exports.some((exportDetails) => !exportDetails.signedUrl && !exportDetails.exportFailed);
+        !!startingExport ||
+        (!!exports && exports.some((exportDetails) => !exportDetails.signedUrl && !exportDetails.exportFailed));
+
+    const submitExport = async (e: React.FormEvent<HTMLFormElement>): Promise<void> => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        if (isSubmitting) {
+            return;
+        }
+        setIsSubmitting(true);
+        setErrors([]);
+        try {
+            if (!(await refreshBeforeExport())) {
+                setErrors([
+                    {
+                        id: 'export-all',
+                        errorMessage:
+                            'A new export cannot be started until the current export has finished. Please wait and try again later.',
+                    },
+                ]);
+                setIsSubmitting(false);
+                return;
+            }
+            form.submit();
+        } catch {
+            setErrors([
+                {
+                    id: 'export-all',
+                    errorMessage: 'There was a problem checking export progress. Please try again.',
+                },
+            ]);
+            setIsSubmitting(false);
+        }
+    };
 
     return (
         <BaseLayout title={title} description={description}>
             <div className="govuk-grid-row">
                 <ErrorSummary errors={errors} />
+                {(error || startTimedOut) && (
+                    <ErrorSummary
+                        errors={[
+                            {
+                                id: 'export-all',
+                                errorMessage: startTimedOut
+                                    ? 'The export has not appeared. Please refresh the page or contact support.'
+                                    : 'There was a problem checking export progress. Please refresh the page.',
+                            },
+                        ]}
+                    />
+                )}
                 {isExportInProgress && <InformationSummary informationText={'Export in progress.'} />}
                 <div className="govuk-grid-column-two-thirds">
                     <h1 className="govuk-heading-xl">Multi-operator products</h1>
@@ -100,11 +143,16 @@ const MultiOperatorProducts = ({
                             Create new product
                         </button>
                     </CsrfForm>
-                    <CsrfForm action="/api/exportMultiOperatorExternal" method="post" csrfToken={csrfToken}>
+                    <CsrfForm
+                        action="/api/exportMultiOperatorExternal"
+                        method="post"
+                        csrfToken={csrfToken}
+                        onSubmit={submitExport}
+                    >
                         <button
                             id={'export-all'}
                             className="govuk-button govuk-button--secondary"
-                            onClick={(e) => exportButtonActionHandler(e, isExportInProgress, 'export-all')}
+                            disabled={isSubmitting}
                         >
                             Export all products
                         </button>

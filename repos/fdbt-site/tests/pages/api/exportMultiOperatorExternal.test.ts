@@ -62,6 +62,9 @@ describe('exportMultiOperatorExternal', () => {
             paths: ['/matching/json/link/1', '/matching/json/link/2'],
             exportPrefix: expect.stringMatching(/MULTIOPERATOR/),
         });
-        expect(redirectToSpy).toHaveBeenCalledWith(res, '/products/exports?exportStarted=true');
+        expect(redirectToSpy).toHaveBeenCalledWith(
+            res,
+            expect.stringMatching(/^\/products\/exports\?exportStarted=testNoc_MULTIOPERATOR_/),
+        );
     });
 });

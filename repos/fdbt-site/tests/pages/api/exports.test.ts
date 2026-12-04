@@ -62,10 +62,11 @@ describe('exportHandler', () => {
         const { req, res } = getMockRequestAndResponse({
             body: {},
         });
+        const setHeader = jest.fn();
 
         await exports(
             req as NextApiRequestWithSession,
-            { ...res, status: jest.fn().mockReturnThis(), send: jest.fn() } as NextApiResponse,
+            { ...res, setHeader, status: jest.fn().mockReturnThis(), send: jest.fn() } as NextApiResponse,
         );
 
         expect(triggerExportSpy).toHaveBeenCalledWith({
@@ -73,5 +74,6 @@ describe('exportHandler', () => {
             paths: ['/matching/json/link/1', '/matching/json/link/2'],
             exportPrefix: expect.any(String),
         });
+        expect(setHeader).toHaveBeenCalledWith('X-Export-Name', triggerExportSpy.mock.calls[0][0].exportPrefix);
     });
 });

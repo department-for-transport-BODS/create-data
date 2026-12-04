@@ -6,13 +6,21 @@ import CsrfForm from '../../components/CsrfForm';
 import { MULTI_MODAL_ATTRIBUTE } from '../../constants/attributes';
 import { getAllPassengerTypesByNoc, getAllProductsByNoc, getBodsOrTndsServicesByNoc } from '../../data/auroradb';
 import { getProductsMatchingJson } from '../../data/s3';
-import { MyFaresService, NextPageContextWithSession, ProductToDisplay, ServiceToDisplay } from '../../interfaces';
+import {
+    ErrorInfo,
+    MyFaresService,
+    NextPageContextWithSession,
+    ProductToDisplay,
+    ServiceToDisplay,
+} from '../../interfaces';
 import { BaseLayout } from '../../layout/Layout';
 import { getAndValidateNoc, getCsrfToken } from '../../utils';
 import { getActiveOrPendingProducts } from '../../utils/apiUtils/export';
 import { convertDateToUnixTime } from '../../utils/dayjs';
 import { getSessionAttribute } from '../../utils/sessions';
 import { getAllExports } from '../api/getExportProgress';
+import ErrorSummary from '../../components/ErrorSummary';
+import { exportInProgress, fetchExportProgress } from '../../utils/useExportProgress';
 
 const title = 'Select Exports';
 const description = 'Export selected products into NeTEx.';
@@ -120,18 +128,49 @@ const SelectExports = ({ productsToDisplay, servicesToDisplay, csrf }: SelectExp
     const [detailsAllOpen, setAllDetails] = useState(false);
     const [productsSelected, setProductsSelected] = useState<number[]>([]);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [errors, setErrors] = useState<ErrorInfo[]>([]);
     let indexCounter = 0;
 
     const otherProducts = productsToDisplay.filter((product) => !product.serviceLineId);
     const formattedProducts = formatOtherProducts(otherProducts);
 
-    const handleSubmit = () => {
+    const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        if (isSubmitting) {
+            return;
+        }
         setIsSubmitting(true);
+        setErrors([]);
+        try {
+            const progress = await fetchExportProgress();
+            if (exportInProgress(progress.exports)) {
+                setErrors([
+                    {
+                        id: 'export-selected-products',
+                        errorMessage:
+                            'A new export cannot be started until the current export has finished. Please wait and try again later.',
+                    },
+                ]);
+                setIsSubmitting(false);
+                return;
+            }
+            form.submit();
+        } catch {
+            setErrors([
+                {
+                    id: 'export-selected-products',
+                    errorMessage: 'There was a problem checking export progress. Please try again.',
+                },
+            ]);
+            setIsSubmitting(false);
+        }
     };
 
     return (
         <>
             <BaseLayout title={title} description={description}>
+                <ErrorSummary errors={errors} />
                 <BackButton href="/products/exports" />
                 <CsrfForm onSubmit={handleSubmit} csrfToken={csrf} method={'post'} action={'/api/selectExports'}>
                     <div className="govuk-grid-row">
@@ -141,6 +180,7 @@ const SelectExports = ({ productsToDisplay, servicesToDisplay, csrf }: SelectExp
                                 <div className="align-middle">
                                     <button
                                         type="submit"
+                                        id="export-selected-products"
                                         className={`govuk-button${
                                             productsToDisplay.length === 0 ? ' govuk-visually-hidden' : ''
                                         }`}
