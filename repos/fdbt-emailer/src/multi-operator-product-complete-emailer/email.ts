@@ -68,7 +68,11 @@ const generateEmailTemplate = (serviceDomain: string): string => {
 `;
 };
 
-export const sendEmails = async (client: SESv2Client, serviceDomain: string, emailAddresses: string[]): Promise<void> => {
+export const sendEmails = async (
+    client: SESv2Client,
+    serviceDomain: string,
+    emailAddresses: string[],
+): Promise<void> => {
     const mailTransporter = nodemailer.createTransport({ SES: { sesClient: client, SendEmailCommand } });
 
     const mailOptions: Options[] = emailAddresses.map((emailAddress) => ({

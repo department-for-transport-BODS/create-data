@@ -32,7 +32,9 @@ describe('fdbt-multi-operator-product-complete-emailer handler', () => {
             const client = emailFunctions.getSesClient();
             const send = vi
                 .spyOn(client, 'send')
-                .mockImplementation(async () => ({ MessageId: 'message-id', $metadata: {} }));
+                // The spy types select the callback overload; Nodemailer uses the promise overload.
+                // eslint-disable-next-line @typescript-eslint/no-misused-promises
+                .mockImplementation(() => Promise.resolve({ MessageId: 'message-id', $metadata: {} }));
 
             await emailFunctions.sendEmails(client, 'example.com', ['one@example.com', 'two@example.com']);
 

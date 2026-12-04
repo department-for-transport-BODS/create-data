@@ -81,9 +81,7 @@ export const setMailOptions = (
 };
 
 // redactEmailAddress replaces the user portion of an email address so it can be safely logged
-export const redactEmailAddress = (
-    toRedact: Mail.Options['to'],
-): string | string[] => {
+export const redactEmailAddress = (toRedact: Mail.Options['to']): string | string[] => {
     if (Array.isArray(toRedact)) {
         return toRedact.flatMap(address => redactEmailAddress(address));
     }

@@ -68,10 +68,11 @@ describe('netexEmailer SES emailer', () => {
 
 describe('SESv2 transport', () => {
     it('sends a NeTEx attachment using SESv2', async () => {
-        const send = jest.spyOn(SESv2Client.prototype, 'send').mockImplementation(async () => ({
-            MessageId: 'message-id',
-            $metadata: {},
-        }));
+        const send = jest
+            .spyOn(SESv2Client.prototype, 'send')
+            // The spy types select the callback overload; Nodemailer uses the promise overload.
+            // eslint-disable-next-line @typescript-eslint/no-misused-promises
+            .mockImplementation(() => Promise.resolve({ MessageId: 'message-id', $metadata: {} }));
         try {
             await createMailTransporter().sendMail({
                 from: 'sender@example.com',
