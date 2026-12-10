@@ -1,5 +1,4 @@
 import { getMockRequestAndResponse } from '../../testData/mockData';
-import * as s3 from '../../../src/data/s3';
 import * as aurora from '../../../src/data/auroradb';
 import * as index from '../../../src/utils/apiUtils/index';
 import * as exporter from '../../../src/utils/apiUtils/export';
@@ -38,7 +37,6 @@ const mockProducts: MyFaresProduct[] = [
 
 describe('fareType', () => {
     const writeHeadMock = jest.fn();
-    jest.spyOn(s3, 'getS3Exports').mockResolvedValue(['aaaa', 'wwww']);
     const getProductByIdSpy = jest.spyOn(aurora, 'getProductById');
     const triggerExportSpy = jest.spyOn(exporter, 'triggerExport').mockResolvedValue();
     const noc = 'testNoc';
@@ -103,5 +101,28 @@ describe('fareType', () => {
         expect(res.writeHead).toHaveBeenCalledWith(302, {
             Location: expect.stringMatching(/^\/products\/exports\?exportStarted=testNoc_/),
         });
+    });
+
+    it('gives simultaneous selected exports distinct names', async () => {
+        jest.useFakeTimers().setSystemTime(new Date('2026-12-10T10:50:00Z'));
+        try {
+            triggerExportSpy.mockClear();
+            getProductByIdSpy.mockResolvedValue(mockProducts[0]);
+            const first = getMockRequestAndResponse({ body: { productsToExport: '1' } });
+            const second = getMockRequestAndResponse({ body: { productsToExport: '1' } });
+            await Promise.all([selectExports(first.req, first.res), selectExports(second.req, second.res)]);
+            const [firstName, secondName] = triggerExportSpy.mock.calls.map(([params]) => params.exportPrefix);
+            expect(firstName).toMatch(/^testNoc_2026_12_10_1796899800000_[0-9a-f-]{36}$/);
+            expect(secondName).toMatch(/^testNoc_2026_12_10_1796899800000_[0-9a-f-]{36}$/);
+            expect(firstName).not.toEqual(secondName);
+            expect(first.res.writeHead).toHaveBeenCalledWith(302, {
+                Location: `/products/exports?exportStarted=${firstName}`,
+            });
+            expect(second.res.writeHead).toHaveBeenCalledWith(302, {
+                Location: `/products/exports?exportStarted=${secondName}`,
+            });
+        } finally {
+            jest.useRealTimers();
+        }
     });
 });

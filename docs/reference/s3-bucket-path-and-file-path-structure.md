@@ -31,6 +31,16 @@ S3 event triggers:
 
 - Files uploaded to the `matching` will trigger the netex convertor lambda via s3 event
 
+## Export paths
+
+New exports use an export name containing the operator, UTC date, timestamp and a UUID, for example
+`LNUD_2026_12_10_1796899800000_<uuid>`. Matching data and NeTEx files are stored under
+`<NOC>/exports/<export-name>/` in their respective buckets; metadata is stored at
+`<NOC>/exports/<export-name>.json`. Older exports retain their existing names.
+
+Cancelling an export deletes its current files but does not stop work already running. A new export
+uses a different name so any late files from the cancelled export cannot mix with it.
+
 # Reference data S3 Bucket Path & File path Structure
 
 ```
