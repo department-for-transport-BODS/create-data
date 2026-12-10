@@ -6,7 +6,6 @@ import * as aurora from '../../../src/data/auroradb';
 import { getMockRequestAndResponse } from '../../testData/mockData';
 import { DbProduct } from '../../../src/interfaces/dbTypes';
 import * as index from '../../../src/utils/apiUtils';
-import * as s3 from '../../../src/data/s3';
 jest.mock('../../../src/data/s3');
 
 const mockProducts: DbProduct[] = [
@@ -54,7 +53,6 @@ describe('exportHandler', () => {
     const getAllProductsByNocSpy = jest.spyOn(aurora, 'getAllProductsByNoc');
     const noc = 'testNoc';
     jest.spyOn(index, 'getAndValidateNoc').mockReturnValue(noc);
-    jest.spyOn(s3, 'getS3Exports').mockResolvedValue(['aaaa', 'wwww']);
 
     it('should trigger an export of all products excluding multi-operator external products', async () => {
         getAllProductsByNocSpy.mockResolvedValue(mockProducts);
@@ -75,5 +73,32 @@ describe('exportHandler', () => {
             exportPrefix: expect.any(String),
         });
         expect(setHeader).toHaveBeenCalledWith('X-Export-Name', triggerExportSpy.mock.calls[0][0].exportPrefix);
+    });
+
+    it('uses a different export name for simultaneous requests in the same millisecond', async () => {
+        jest.useFakeTimers().setSystemTime(new Date('2026-12-10T10:50:00Z'));
+        try {
+            triggerExportSpy.mockClear();
+            getAllProductsByNocSpy.mockResolvedValue(mockProducts);
+            const createResponse = () => ({
+                ...getMockRequestAndResponse().res,
+                setHeader: jest.fn(),
+                status: jest.fn().mockReturnThis(),
+                send: jest.fn(),
+            });
+            const first = getMockRequestAndResponse();
+            const second = getMockRequestAndResponse();
+            const firstResponse = createResponse();
+            const secondResponse = createResponse();
+            await Promise.all([exports(first.req, firstResponse), exports(second.req, secondResponse)]);
+            const [firstName, secondName] = triggerExportSpy.mock.calls.map(([params]) => params.exportPrefix);
+            expect(firstName).toMatch(/^testNoc_2026_12_10_1796899800000_[0-9a-f-]{36}$/);
+            expect(secondName).toMatch(/^testNoc_2026_12_10_1796899800000_[0-9a-f-]{36}$/);
+            expect(firstName).not.toEqual(secondName);
+            expect(firstResponse.setHeader).toHaveBeenCalledWith('X-Export-Name', firstName);
+            expect(secondResponse.setHeader).toHaveBeenCalledWith('X-Export-Name', secondName);
+        } finally {
+            jest.useRealTimers();
+        }
     });
 });
