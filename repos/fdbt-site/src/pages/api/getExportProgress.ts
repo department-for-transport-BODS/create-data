@@ -1,4 +1,5 @@
 import difference from 'lodash/difference';
+import orderBy from 'lodash/orderBy';
 import { NextApiResponse } from 'next';
 import { dateIsOverThirtyMinutesAgo, getAndValidateNoc, redirectToError } from '../../utils/apiUtils';
 import { NextApiRequestWithSession } from '../../interfaces';
@@ -25,7 +26,7 @@ export interface Export {
 export const getAllExports = async (noc: string): Promise<Export[]> => {
     const exportNames = await getS3Exports(noc);
 
-    const exports: Export[] = await Promise.all(
+    const exportsWithMetadata: Array<{ export: Export; date?: Date }> = await Promise.all(
         exportNames.map(async (name) => {
             const prefix = `${noc}/exports/${name}/`;
 
@@ -68,11 +69,17 @@ export const getAllExports = async (noc: string): Promise<Export[]> => {
             const complete = matchingDataCount === netexCount;
             const signedUrl = complete ? await retrieveExportZip(noc, name) : undefined;
 
-            return { name, numberOfFilesExpected, netexCount, signedUrl, exportFailed, failedValidationFilenames };
+            return {
+                export: { name, numberOfFilesExpected, netexCount, signedUrl, exportFailed, failedValidationFilenames },
+                date: metadata ? new Date(metadata.date) : undefined,
+            };
         }),
     );
 
-    return exports.reverse();
+    const exportsWithDates = exportsWithMetadata.filter((e) => e.date);
+    const exportsWithoutDates = exportsWithMetadata.filter((e) => !e.date);
+
+    return [...orderBy(exportsWithDates, ['date'], ['desc']), ...exportsWithoutDates].map((item) => item.export);
 };
 
 export default async (req: NextApiRequestWithSession, res: NextApiResponse): Promise<void> => {
