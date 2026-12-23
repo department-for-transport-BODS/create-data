@@ -8,7 +8,7 @@ Helper scripts for AWS can be found in the `fdbt-aws` directory.
   - [cli-chap-install](https://docs.aws.amazon.com/cli/latest/userguide/cli-chap-install.html)
 - Python 3.5 or greater
   - [Getting Started](../guides/getting-started.md#install-upgrade-python)
-- `aws-azure-login`
+- `aws-azure-login` or [az2aws](#install-az2aws-optional)
   - [configure-aws-config](https://handbook.infinityworks.com/tools/aws#configure-aws-config)
 - AWS CLI Session Manager Plugin
   - [session-manager-working-with-install-plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)
@@ -23,7 +23,9 @@ Four SSO links will be shared with you, one for each AWS Account, upon SSO login
 
 ## Accessing AWS (CLI)
 
-To use the CLI we advise using the [aws-azure-login](https://github.com/sportradar/aws-azure-login) tool
+We recommend [aws-azure-login](https://github.com/aws-azure-login/aws-azure-login).
+If you already use [az2aws](#install-az2aws-optional), you can reuse the
+[same AWS profiles](#config-setup).
 
 ### Install AWS CLI
 
@@ -31,9 +33,22 @@ To use the CLI we advise using the [aws-azure-login](https://github.com/sportrad
 
 ### Install aws-azure-login
 
-See the [installation instructions here](https://github.com/sportradar/aws-azure-login#installation)
+See the [aws-azure-login installation instructions](https://github.com/aws-azure-login/aws-azure-login#installation).
 
-#### Shell Helper Functions
+### Install az2aws (optional)
+
+If you use Chrome or Edge and want to avoid a separate Chromium download, install
+the [az2aws standalone binary](https://github.com/kuma0128/az2aws#standalone-binary).
+With the profiles below, try the test account first.
+
+```bash
+az2aws --profile fdbt-test --mode gui
+aws sts get-caller-identity --profile fdbt-test --query Arn --output text
+```
+
+Check that the ARN matches the test account and role before switching the shell helper.
+
+### Shell Helper Functions
 
 This helper will set the `AWS_PROFILE` and do the SSO login ([providing your config is setup as below](#config-setup))
 
@@ -41,6 +56,13 @@ This helper will set the `AWS_PROFILE` and do the SSO login ([providing your con
 function aws-dft-login() {
   aws-azure-login --no-prompt -p fdbt-$1 && export AWS_PROFILE=fdbt-$1
 }
+```
+
+If you use az2aws, replace the line inside `aws-dft-login` with the following.
+Set `azure_default_role_arn` for each profile if you have access to multiple roles.
+
+```bash
+az2aws --no-prompt -p "fdbt-$1" && export AWS_PROFILE="fdbt-$1"
 ```
 
 This helper will remove your `AWS_PROFILE` from your current shell session
